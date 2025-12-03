@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { VideoGallery } from "@/components/VideoGallery";
@@ -20,72 +21,57 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Search, SlidersHorizontal, ArrowLeft } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { getVideos, deleteVideo } from "@/lib/api";
+import { queryClient } from "@/lib/queryClient";
+import type { VideoProject } from "@shared/schema";
 
-// todo: remove mock functionality - replace with actual API data
-const mockVideos: VideoData[] = [
-  {
-    id: "1",
-    title: "Summer Beach Highlights",
-    thumbnailUrl: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=400&h=225&fit=crop",
-    videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
-    duration: 30,
-    createdAt: new Date("2024-12-01"),
-    aspectRatio: "16:9",
-  },
-  {
-    id: "2",
-    title: "Mountain Adventure",
-    thumbnailUrl: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=400&h=225&fit=crop",
-    videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
-    duration: 45,
-    createdAt: new Date("2024-11-28"),
-    aspectRatio: "9:16",
-  },
-  {
-    id: "3",
-    title: "City Night Life",
-    thumbnailUrl: "https://images.unsplash.com/photo-1519501025264-65ba15a82390?w=400&h=225&fit=crop",
-    videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
-    duration: 60,
-    createdAt: new Date("2024-11-25"),
-    aspectRatio: "1:1",
-  },
-  {
-    id: "4",
-    title: "Nature Documentary",
-    thumbnailUrl: "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=400&h=225&fit=crop",
-    videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
-    duration: 30,
-    createdAt: new Date("2024-11-20"),
-    aspectRatio: "16:9",
-  },
-  {
-    id: "5",
-    title: "Food Photography",
-    thumbnailUrl: "https://images.unsplash.com/photo-1476224203421-9ac39bcb3327?w=400&h=225&fit=crop",
-    videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4",
-    duration: 15,
-    createdAt: new Date("2024-11-15"),
-    aspectRatio: "4:5",
-  },
-  {
-    id: "6",
-    title: "Travel Vlog",
-    thumbnailUrl: "https://images.unsplash.com/photo-1488646953014-85cb44e25828?w=400&h=225&fit=crop",
-    videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4",
-    duration: 30,
-    createdAt: new Date("2024-11-10"),
-    aspectRatio: "9:16",
-  },
-];
+function mapProjectToVideoData(project: VideoProject): VideoData {
+  return {
+    id: project.id,
+    title: project.title,
+    thumbnailUrl: project.thumbnailUrl || project.imageUrls[0] || "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=400&h=225&fit=crop",
+    videoUrl: project.videoUrl || "",
+    duration: project.duration,
+    createdAt: new Date(project.createdAt),
+    aspectRatio: project.aspectRatio,
+  };
+}
 
 export default function Gallery() {
   const [, setLocation] = useLocation();
-  const [videos, setVideos] = useState<VideoData[]>(mockVideos);
+  const { toast } = useToast();
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState("newest");
   const [selectedVideo, setSelectedVideo] = useState<VideoData | null>(null);
+
+  const { data: projects, isLoading, error } = useQuery<VideoProject[]>({
+    queryKey: ["/api/videos"],
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: deleteVideo,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/videos"] });
+      toast({
+        title: "Video Deleted",
+        description: "The video has been removed from your gallery.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to delete video",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const videos: VideoData[] = (projects || [])
+    .filter((project) => project.status === "complete" && project.videoUrl)
+    .map(mapProjectToVideoData);
 
   const filteredVideos = videos
     .filter((video) =>
@@ -107,16 +93,29 @@ export default function Gallery() {
   };
 
   const handleDownload = (video: VideoData) => {
-    // todo: implement actual download functionality
-    console.log("Downloading:", video.title);
-    window.open(video.videoUrl, "_blank");
+    if (video.videoUrl) {
+      window.open(video.videoUrl, "_blank");
+    }
   };
 
   const handleDelete = (video: VideoData) => {
-    // todo: replace with API call
-    setVideos((prev) => prev.filter((v) => v.id !== video.id));
-    console.log("Deleted:", video.title);
+    deleteMutation.mutate(video.id);
   };
+
+  if (error) {
+    return (
+      <div className="flex min-h-screen flex-col bg-background">
+        <Header onCreateClick={() => setLocation("/create")} />
+        <main className="flex-1 flex items-center justify-center">
+          <div className="text-center">
+            <h2 className="text-xl font-semibold text-destructive">Error loading videos</h2>
+            <p className="mt-2 text-muted-foreground">Please try again later.</p>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
@@ -168,13 +167,25 @@ export default function Gallery() {
             </div>
           </div>
 
-          <VideoGallery
-            videos={filteredVideos}
-            onPlay={handlePlay}
-            onDownload={handleDownload}
-            onDelete={handleDelete}
-            onCreateNew={() => setLocation("/create")}
-          />
+          {isLoading ? (
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="space-y-3">
+                  <Skeleton className="aspect-video rounded-lg" />
+                  <Skeleton className="h-4 w-3/4" />
+                  <Skeleton className="h-3 w-1/2" />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <VideoGallery
+              videos={filteredVideos}
+              onPlay={handlePlay}
+              onDownload={handleDownload}
+              onDelete={handleDelete}
+              onCreateNew={() => setLocation("/create")}
+            />
+          )}
         </div>
       </main>
 
@@ -189,7 +200,13 @@ export default function Gallery() {
             <VideoPlayer
               videoUrl={selectedVideo.videoUrl}
               onDownload={() => handleDownload(selectedVideo)}
-              onShare={() => console.log("Share:", selectedVideo.title)}
+              onShare={() => {
+                navigator.clipboard.writeText(selectedVideo.videoUrl);
+                toast({
+                  title: "Link Copied",
+                  description: "Video URL copied to clipboard!",
+                });
+              }}
             />
           )}
         </DialogContent>
