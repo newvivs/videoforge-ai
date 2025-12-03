@@ -176,10 +176,11 @@ export async function registerRoutes(
 
   app.delete("/api/videos/:id", async (req, res) => {
     try {
-      const deleted = await storage.deleteVideoProject(req.params.id);
-      if (!deleted) {
+      const video = await storage.getVideoProject(req.params.id);
+      if (!video) {
         return res.status(404).json({ error: "Video not found" });
       }
+      await storage.deleteVideoProject(req.params.id);
       res.status(204).send();
     } catch (error) {
       console.error("Error deleting video:", error);
