@@ -101,6 +101,7 @@ Preferred communication style: Simple, everyday language.
 **Database**
 - **PostgreSQL** (Neon Serverless)
   - Connection pooling for serverless environments
+  - WebSocket configuration via `ws` package for Node.js compatibility
   - Configured via DATABASE_URL environment variable
   - Schema migrations through Drizzle Kit
 
