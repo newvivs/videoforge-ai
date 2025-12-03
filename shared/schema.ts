@@ -35,16 +35,24 @@ export const videoProjects = pgTable("video_projects", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
-export const insertVideoProjectSchema = createInsertSchema(videoProjects).pick({
-  title: true,
-  prompt: true,
-  duration: true,
-  aspectRatio: true,
-  style: true,
-  imageUrls: true,
-});
+export const insertVideoProjectSchema = createInsertSchema(videoProjects)
+  .pick({
+    title: true,
+    prompt: true,
+    duration: true,
+    aspectRatio: true,
+    style: true,
+    imageUrls: true,
+  })
+  .extend({
+    prompt: z.string().min(10, "Please provide a clear description of your video (at least 10 characters)"),
+    imageUrls: z.array(z.string().url()).min(3, "Please upload at least 3 images to create a video").max(10, "Maximum 10 images allowed"),
+  });
 
 export type InsertVideoProject = z.infer<typeof insertVideoProjectSchema>;
+
+export const MIN_IMAGES_REQUIRED = 3;
+export const MIN_PROMPT_LENGTH = 10;
 export type VideoProject = typeof videoProjects.$inferSelect;
 
 export const videoProjectStatusSchema = z.enum([

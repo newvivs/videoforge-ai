@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
-import { insertVideoProjectSchema } from "@shared/schema";
+import { insertVideoProjectSchema, MIN_IMAGES_REQUIRED, MIN_PROMPT_LENGTH } from "@shared/schema";
 import { z } from "zod";
 
 export async function registerRoutes(
@@ -91,6 +91,20 @@ export async function registerRoutes(
       const video = await storage.getVideoProject(req.params.id);
       if (!video) {
         return res.status(404).json({ error: "Video not found" });
+      }
+
+      if (!video.imageUrls || video.imageUrls.length < MIN_IMAGES_REQUIRED) {
+        return res.status(400).json({ 
+          error: "Validation failed", 
+          message: `At least ${MIN_IMAGES_REQUIRED} images are required to generate a video` 
+        });
+      }
+
+      if (!video.prompt || video.prompt.trim().length < MIN_PROMPT_LENGTH) {
+        return res.status(400).json({ 
+          error: "Validation failed", 
+          message: `A clear description (at least ${MIN_PROMPT_LENGTH} characters) is required to generate a video` 
+        });
       }
 
       await storage.updateVideoProject(req.params.id, {

@@ -13,6 +13,7 @@ import { Sparkles, ArrowLeft, RotateCcw } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { createVideo, generateVideo, getVideoStatus, uploadImageToStorage } from "@/lib/api";
 import type { VideoProject } from "@shared/schema";
+import { MIN_IMAGES_REQUIRED, MIN_PROMPT_LENGTH } from "@shared/schema";
 
 type GenerationStatus = "idle" | "uploading" | "processing" | "generating" | "finalizing" | "complete" | "failed";
 
@@ -32,7 +33,9 @@ export default function Create() {
   const [isUploading, setIsUploading] = useState(false);
   const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
-  const canGenerate = images.length >= 2 && generationStatus === "idle" && !isUploading;
+  const hasEnoughImages = images.length >= MIN_IMAGES_REQUIRED;
+  const hasValidPrompt = prompt.trim().length >= MIN_PROMPT_LENGTH;
+  const canGenerate = hasEnoughImages && hasValidPrompt && generationStatus === "idle" && !isUploading;
 
   useEffect(() => {
     return () => {
@@ -243,9 +246,14 @@ export default function Create() {
                   onImagesChange={setImages}
                   maxImages={10}
                 />
-                {images.length > 0 && images.length < 2 && (
-                  <p className="mt-2 text-sm text-amber-600 dark:text-amber-400">
-                    Please upload at least 2 images to create a video.
+                {images.length > 0 && !hasEnoughImages && (
+                  <p className="mt-2 text-sm text-amber-600 dark:text-amber-400" data-testid="text-image-validation">
+                    Please upload at least {MIN_IMAGES_REQUIRED} images to create a video ({images.length}/{MIN_IMAGES_REQUIRED} uploaded).
+                  </p>
+                )}
+                {hasEnoughImages && (
+                  <p className="mt-2 text-sm text-green-600 dark:text-green-400" data-testid="text-image-success">
+                    {images.length} images uploaded
                   </p>
                 )}
               </Card>
@@ -257,6 +265,16 @@ export default function Create() {
                   onChange={setPrompt}
                   disabled={isGenerating}
                 />
+                {prompt.trim().length > 0 && !hasValidPrompt && (
+                  <p className="mt-2 text-sm text-amber-600 dark:text-amber-400" data-testid="text-prompt-validation">
+                    Please provide a clearer description (at least {MIN_PROMPT_LENGTH} characters, currently {prompt.trim().length}).
+                  </p>
+                )}
+                {hasValidPrompt && (
+                  <p className="mt-2 text-sm text-green-600 dark:text-green-400" data-testid="text-prompt-success">
+                    Description looks good!
+                  </p>
+                )}
               </Card>
 
               <div>
