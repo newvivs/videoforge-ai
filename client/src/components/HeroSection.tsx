@@ -26,7 +26,7 @@ export function HeroSection({ onGetStarted }: HeroSectionProps) {
           </h1>
 
           <p className="mx-auto mt-6 max-w-2xl text-lg text-muted-foreground md:text-xl">
-            Create professional 30-second videos from your photos in seconds.
+            Create professional AI-generated videos from your photos in seconds.
             Perfect for social media, marketing, and storytelling.
           </p>
 
@@ -54,12 +54,12 @@ export function HeroSection({ onGetStarted }: HeroSectionProps) {
 
           <div className="mt-16 grid grid-cols-3 gap-8 md:gap-12">
             <div className="text-center">
-              <div className="text-3xl font-bold text-primary md:text-4xl">30s</div>
-              <p className="mt-1 text-sm text-muted-foreground">Video Duration</p>
+              <div className="text-3xl font-bold text-primary md:text-4xl">5-10s</div>
+              <p className="mt-1 text-sm text-muted-foreground">Video Clips</p>
             </div>
             <div className="text-center">
-              <div className="text-3xl font-bold text-primary md:text-4xl">4K</div>
-              <p className="mt-1 text-sm text-muted-foreground">Quality Output</p>
+              <div className="text-3xl font-bold text-primary md:text-4xl">720p</div>
+              <p className="mt-1 text-sm text-muted-foreground">HD Quality</p>
             </div>
             <div className="text-center">
               <div className="text-3xl font-bold text-primary md:text-4xl">5+</div>
