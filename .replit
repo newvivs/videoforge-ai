@@ -19,10 +19,6 @@ localPort = 34511
 externalPort = 3000
 
 [[ports]]
-localPort = 39817
-externalPort = 3001
-
-[[ports]]
 localPort = 43457
 externalPort = 3002
 
@@ -51,4 +47,4 @@ args = "npm run dev"
 waitForPort = 5000
 
 [agent]
-integrations = ["javascript_object_storage:1.0.0"]
+integrations = ["javascript_object_storage:1.0.0", "javascript_gemini:1.0.0"]

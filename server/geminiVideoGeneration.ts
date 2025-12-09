@@ -1,0 +1,222 @@
+import { GoogleGenAI } from "@google/genai";
+import { db } from "./db";
+import { videoProjects } from "@shared/schema";
+import { eq } from "drizzle-orm";
+
+// Using Gemini Veo 2 for video generation
+// Reference: blueprint:javascript_gemini
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+
+interface VideoGenerationResult {
+  videoUrl?: string;
+  status: string;
+  progress: number;
+  error?: string;
+}
+
+export class GeminiVideoGenerationService {
+  private ai: GoogleGenAI;
+
+  constructor() {
+    if (!GEMINI_API_KEY) {
+      throw new Error("GEMINI_API_KEY is not set. Please add your Gemini API key to secrets.");
+    }
+    this.ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
+  }
+
+  async startGeneration(
+    projectId: string,
+    imageUrls: string[],
+    prompt: string,
+    settings: {
+      duration: number;
+      aspectRatio: string;
+      style: string;
+    }
+  ): Promise<string> {
+    const firstImageUrl = imageUrls[0];
+
+    const stylePrompts: Record<string, string> = {
+      cinematic: "cinematic, professional, smooth camera movements, dramatic lighting",
+      dynamic: "dynamic motion, energetic transitions, fast-paced",
+      smooth: "smooth, calm, gentle transitions, relaxing",
+      energetic: "high energy, vibrant, exciting movements",
+      minimal: "minimalist, clean, simple transitions",
+    };
+
+    const fullPrompt = `${prompt || "Create a beautiful video from this image"}. Style: ${stylePrompts[settings.style] || stylePrompts.cinematic}`;
+
+    try {
+      await db.update(videoProjects)
+        .set({
+          status: "processing",
+          progress: 10,
+          updatedAt: new Date(),
+        })
+        .where(eq(videoProjects.id, projectId));
+
+      const imageResponse = await fetch(firstImageUrl);
+      if (!imageResponse.ok) {
+        throw new Error(`Failed to fetch image: ${imageResponse.status}`);
+      }
+      const imageBuffer = await imageResponse.arrayBuffer();
+      const base64Image = Buffer.from(imageBuffer).toString("base64");
+      const mimeType = imageResponse.headers.get("content-type") || "image/jpeg";
+
+      await db.update(videoProjects)
+        .set({
+          status: "generating",
+          progress: 30,
+          updatedAt: new Date(),
+        })
+        .where(eq(videoProjects.id, projectId));
+
+      const aspectRatioMap: Record<string, string> = {
+        "16:9": "16:9",
+        "9:16": "9:16",
+        "1:1": "1:1",
+        "4:5": "16:9",
+      };
+
+      this.generateVideoAsync(projectId, fullPrompt, base64Image, mimeType, settings, aspectRatioMap);
+
+      return projectId;
+    } catch (error) {
+      console.error("Error starting Gemini video generation:", error);
+      await db.update(videoProjects)
+        .set({
+          status: "failed",
+          errorMessage: error instanceof Error ? error.message : "Unknown error",
+          updatedAt: new Date(),
+        })
+        .where(eq(videoProjects.id, projectId));
+      throw error;
+    }
+  }
+
+  private async generateVideoAsync(
+    projectId: string,
+    prompt: string,
+    base64Image: string,
+    mimeType: string,
+    settings: { duration: number; aspectRatio: string; style: string },
+    aspectRatioMap: Record<string, string>
+  ): Promise<void> {
+    try {
+      const progressUpdates = [
+        { progress: 40, delay: 5000 },
+        { progress: 50, delay: 10000 },
+        { progress: 60, delay: 15000 },
+        { progress: 70, delay: 20000 },
+        { progress: 80, delay: 25000 },
+      ];
+
+      for (const update of progressUpdates) {
+        setTimeout(async () => {
+          try {
+            const project = await db.query.videoProjects.findFirst({
+              where: eq(videoProjects.id, projectId),
+            });
+            if (project && project.status === "generating") {
+              await db.update(videoProjects)
+                .set({ progress: update.progress, updatedAt: new Date() })
+                .where(eq(videoProjects.id, projectId));
+            }
+          } catch (e) {
+            console.error("Error updating progress:", e);
+          }
+        }, update.delay);
+      }
+
+      const operation = await this.ai.models.generateVideos({
+        model: "veo-2.0-generate-001",
+        prompt: prompt,
+        image: {
+          imageBytes: base64Image,
+          mimeType: mimeType,
+        },
+        config: {
+          aspectRatio: aspectRatioMap[settings.aspectRatio] || "16:9",
+          numberOfVideos: 1,
+          durationSeconds: settings.duration <= 5 ? 5 : 8,
+          personGeneration: "allow_adult",
+        },
+      });
+
+      let result = operation;
+      while (!result.done) {
+        await new Promise(resolve => setTimeout(resolve, 5000));
+        result = await this.ai.operations.get({ operation: result });
+      }
+
+      const videos = result.response?.generatedVideos;
+      if (videos && videos.length > 0 && videos[0].video?.uri) {
+        const project = await db.query.videoProjects.findFirst({
+          where: eq(videoProjects.id, projectId),
+        });
+        
+        await db.update(videoProjects)
+          .set({
+            status: "complete",
+            progress: 100,
+            videoUrl: videos[0].video.uri,
+            thumbnailUrl: project?.imageUrls[0] || null,
+            updatedAt: new Date(),
+          })
+          .where(eq(videoProjects.id, projectId));
+      } else {
+        await db.update(videoProjects)
+          .set({
+            status: "failed",
+            errorMessage: "No video generated in response",
+            updatedAt: new Date(),
+          })
+          .where(eq(videoProjects.id, projectId));
+      }
+    } catch (error) {
+      console.error("Error in async video generation:", error);
+      await db.update(videoProjects)
+        .set({
+          status: "failed",
+          errorMessage: error instanceof Error ? error.message : "Unknown error during generation",
+          updatedAt: new Date(),
+        })
+        .where(eq(videoProjects.id, projectId));
+    }
+  }
+
+  async checkStatus(projectId: string): Promise<VideoGenerationResult> {
+    try {
+      const project = await db.query.videoProjects.findFirst({
+        where: eq(videoProjects.id, projectId),
+      });
+
+      if (!project) {
+        return { status: "failed", progress: 0, error: "Project not found" };
+      }
+
+      return {
+        status: project.status,
+        progress: project.progress,
+        videoUrl: project.videoUrl || undefined,
+        error: project.errorMessage || undefined,
+      };
+    } catch (error) {
+      console.error("Error checking video status:", error);
+      return {
+        status: "failed",
+        progress: 0,
+        error: error instanceof Error ? error.message : "Unknown error",
+      };
+    }
+  }
+}
+
+let geminiVideoService: GeminiVideoGenerationService | null = null;
+
+export function getGeminiVideoService(): GeminiVideoGenerationService {
+  if (!geminiVideoService) {
+    geminiVideoService = new GeminiVideoGenerationService();
+  }
+  return geminiVideoService;
+}

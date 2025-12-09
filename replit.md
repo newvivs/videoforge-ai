@@ -77,12 +77,13 @@ Preferred communication style: Simple, everyday language.
 ### External Dependencies
 
 **AI Video Generation**
-- **FAL.ai API**: Primary video generation service
-  - Processes uploaded images with custom prompts
-  - Supports multiple aspect ratios (16:9, 9:16, 1:1, 4:5)
+- **Google Gemini Veo 2 API**: Primary video generation service
+  - Processes uploaded images with custom prompts using image-to-video generation
+  - Supports multiple aspect ratios (16:9, 9:16, 1:1)
   - Style presets: cinematic, dynamic, smooth, energetic, minimal
-  - Duration configurations (15s, 30s, 45s, 60s)
-  - Queue-based processing with status polling
+  - Duration configurations (5s, 8s) - Veo 2 supports 5-8 second clips
+  - 720p resolution at 24fps
+  - Async generation with progress tracking
 
 **Cloud Storage**
 - **Google Cloud Storage** via `@google-cloud/storage` SDK
@@ -119,5 +120,5 @@ Preferred communication style: Simple, everyday language.
 
 **Environment Variables Required**
 - `DATABASE_URL`: PostgreSQL connection string
-- `FAL_API_KEY`: Authentication for video generation service
+- `GEMINI_API_KEY`: Google Gemini API key for Veo 2 video generation
 - `PUBLIC_OBJECT_SEARCH_PATHS`: Comma-separated paths for public asset serving

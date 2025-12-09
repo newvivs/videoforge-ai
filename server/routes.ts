@@ -112,31 +112,32 @@ export async function registerRoutes(
         progress: 5,
       });
 
-      const FAL_API_KEY = process.env.FAL_API_KEY;
+      const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
       
-      if (!FAL_API_KEY) {
-        await simulateVideoGeneration(req.params.id);
-        return res.json({ message: "Video generation started (simulation mode)", videoId: req.params.id });
+      if (GEMINI_API_KEY) {
+        try {
+          const { getGeminiVideoService } = await import("./geminiVideoGeneration");
+          const geminiService = getGeminiVideoService();
+          await geminiService.startGeneration(
+            req.params.id,
+            video.imageUrls,
+            video.prompt || "",
+            {
+              duration: video.duration,
+              aspectRatio: video.aspectRatio,
+              style: video.style,
+            }
+          );
+          return res.json({ message: "Video generation started with Gemini Veo 2", videoId: req.params.id });
+        } catch (geminiError) {
+          console.error("Gemini API error, falling back to simulation:", geminiError);
+          await simulateVideoGeneration(req.params.id);
+          return res.json({ message: "Video generation started (simulation mode)", videoId: req.params.id });
+        }
       }
 
-      try {
-        const { videoGenerationService } = await import("./videoGeneration");
-        const requestId = await videoGenerationService.startGeneration(
-          req.params.id,
-          video.imageUrls,
-          video.prompt || "",
-          {
-            duration: video.duration,
-            aspectRatio: video.aspectRatio,
-            style: video.style,
-          }
-        );
-        res.json({ message: "Video generation started", videoId: req.params.id, requestId });
-      } catch (apiError) {
-        console.error("FAL API error, falling back to simulation:", apiError);
-        await simulateVideoGeneration(req.params.id);
-        res.json({ message: "Video generation started (simulation mode)", videoId: req.params.id });
-      }
+      await simulateVideoGeneration(req.params.id);
+      res.json({ message: "Video generation started (simulation mode)", videoId: req.params.id });
     } catch (error) {
       console.error("Error starting video generation:", error);
       res.status(500).json({ error: "Failed to start video generation" });
@@ -148,37 +149,6 @@ export async function registerRoutes(
       const video = await storage.getVideoProject(req.params.id);
       if (!video) {
         return res.status(404).json({ error: "Video not found" });
-      }
-
-      if (video.externalRequestId && process.env.FAL_API_KEY) {
-        try {
-          const { videoGenerationService } = await import("./videoGeneration");
-          const status = await videoGenerationService.checkStatus(video.externalRequestId);
-          
-          if (status.videoUrl && status.status === "complete") {
-            await storage.updateVideoProject(req.params.id, {
-              status: "complete",
-              progress: 100,
-              videoUrl: status.videoUrl,
-              thumbnailUrl: video.imageUrls[0] || null,
-            });
-          } else if (status.status === "failed") {
-            await storage.updateVideoProject(req.params.id, {
-              status: "failed",
-              errorMessage: status.error,
-            });
-          } else {
-            await storage.updateVideoProject(req.params.id, {
-              status: status.status,
-              progress: status.progress,
-            });
-          }
-          
-          const updatedVideo = await storage.getVideoProject(req.params.id);
-          return res.json(updatedVideo);
-        } catch (error) {
-          console.error("Error checking FAL status:", error);
-        }
       }
 
       res.json(video);
