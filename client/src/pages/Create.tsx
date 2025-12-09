@@ -23,7 +23,7 @@ export default function Create() {
   const [images, setImages] = useState<UploadedImage[]>([]);
   const [prompt, setPrompt] = useState("");
   const [settings, setSettings] = useState<VideoSettings>({
-    duration: "30",
+    duration: "10",
     aspectRatio: "16:9",
     style: "cinematic",
   });
@@ -141,7 +141,7 @@ export default function Create() {
     setImages([]);
     setPrompt("");
     setSettings({
-      duration: "30",
+      duration: "10",
       aspectRatio: "16:9",
       style: "cinematic",
     });

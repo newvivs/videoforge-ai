@@ -69,7 +69,7 @@ export class VideoGenerationService {
         body: JSON.stringify({
           prompt: fullPrompt,
           image_url: firstImageUrl,
-          duration: settings.duration <= 10 ? "5" : "10",
+          duration: String(settings.duration),
           aspect_ratio: aspectRatioMap[settings.aspectRatio] || "16:9",
         }),
       });

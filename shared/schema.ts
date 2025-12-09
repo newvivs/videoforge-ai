@@ -21,7 +21,7 @@ export const videoProjects = pgTable("video_projects", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   title: text("title").notNull(),
   prompt: text("prompt"),
-  duration: integer("duration").notNull().default(30),
+  duration: integer("duration").notNull().default(10),
   aspectRatio: text("aspect_ratio").notNull().default("16:9"),
   style: text("style").notNull().default("cinematic"),
   status: text("status").notNull().default("pending"),
