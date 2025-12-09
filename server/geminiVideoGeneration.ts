@@ -2,6 +2,8 @@ import { GoogleGenAI } from "@google/genai";
 import { db } from "./db";
 import { videoProjects } from "@shared/schema";
 import { eq } from "drizzle-orm";
+import { objectStorageClient } from "./objectStorage";
+import { randomUUID } from "crypto";
 
 // Using Gemini Veo 2 for video generation
 // Reference: blueprint:javascript_gemini
@@ -155,11 +157,49 @@ export class GeminiVideoGenerationService {
           where: eq(videoProjects.id, projectId),
         });
         
+        // Download video from Gemini (requires API key) and upload to our storage
+        const geminiVideoUrl = videos[0].video.uri;
+        let publicVideoUrl = geminiVideoUrl;
+        
+        try {
+          // Download the video with API key authentication
+          const videoResponse = await fetch(`${geminiVideoUrl}&key=${GEMINI_API_KEY}`);
+          if (videoResponse.ok) {
+            const videoBuffer = await videoResponse.arrayBuffer();
+            
+            // Upload to object storage
+            const privateObjectDir = process.env.PRIVATE_OBJECT_DIR || "";
+            if (privateObjectDir) {
+              const videoId = randomUUID();
+              const videoPath = `${privateObjectDir}/videos/${videoId}.mp4`;
+              const pathParts = videoPath.split("/").filter(p => p);
+              const bucketName = pathParts[0];
+              const objectName = pathParts.slice(1).join("/");
+              
+              const bucket = objectStorageClient.bucket(bucketName);
+              const file = bucket.file(objectName);
+              
+              await file.save(Buffer.from(videoBuffer), {
+                contentType: "video/mp4",
+                resumable: false,
+              });
+              
+              // Set the public URL through our server
+              publicVideoUrl = `/objects/videos/${videoId}.mp4`;
+            }
+          } else {
+            console.error("Failed to download video from Gemini:", videoResponse.status);
+          }
+        } catch (downloadError) {
+          console.error("Error downloading/uploading video:", downloadError);
+          // Fall back to original Gemini URL (may not work in browser)
+        }
+        
         await db.update(videoProjects)
           .set({
             status: "complete",
             progress: 100,
-            videoUrl: videos[0].video.uri,
+            videoUrl: publicVideoUrl,
             thumbnailUrl: project?.imageUrls[0] || null,
             updatedAt: new Date(),
           })
