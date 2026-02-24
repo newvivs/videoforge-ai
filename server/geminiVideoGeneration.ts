@@ -63,7 +63,14 @@ export class GeminiVideoGenerationService {
       }
       const imageBuffer = await imageResponse.arrayBuffer();
       const base64Image = Buffer.from(imageBuffer).toString("base64");
-      const mimeType = imageResponse.headers.get("content-type") || "image/jpeg";
+      let mimeType = imageResponse.headers.get("content-type") || "image/jpeg";
+      
+      // Gemini Veo 2 only supports image/jpeg and image/png
+      // Force unsupported formats (heic, webp, etc.) to jpeg
+      if (!["image/jpeg", "image/png"].includes(mimeType)) {
+        console.log(`[Gemini] Unsupported mime type "${mimeType}", forcing to image/jpeg`);
+        mimeType = "image/jpeg";
+      }
 
       await db.update(videoProjects)
         .set({
@@ -130,7 +137,12 @@ export class GeminiVideoGenerationService {
         }, update.delay);
       }
 
-      const operation = await this.ai.models.generateVideos({
+      console.log(`[Gemini] Starting video generation for project ${projectId}`);
+      console.log(`[Gemini] Prompt: ${prompt}`);
+      console.log(`[Gemini] Image mimeType: ${mimeType}, base64 length: ${base64Image.length}`);
+      console.log(`[Gemini] Config: aspectRatio=${aspectRatioMap[settings.aspectRatio] || "16:9"}, duration=${settings.duration <= 5 ? 5 : 8}s`);
+
+      let operation = await this.ai.models.generateVideos({
         model: "veo-2.0-generate-001",
         prompt: prompt,
         image: {
@@ -145,13 +157,17 @@ export class GeminiVideoGenerationService {
         },
       });
 
-      let result = operation;
-      while (!result.done) {
-        await new Promise(resolve => setTimeout(resolve, 5000));
-        result = await this.ai.operations.get({ operation: result });
+      console.log(`[Gemini] Operation started, done=${operation.done}`);
+
+      while (!operation.done) {
+        await new Promise(resolve => setTimeout(resolve, 10000));
+        operation = await this.ai.operations.getVideosOperation({ operation });
+        console.log(`[Gemini] Polling... done=${operation.done}`);
       }
 
-      const videos = result.response?.generatedVideos;
+      console.log(`[Gemini] Operation complete. Response:`, JSON.stringify(operation.response, null, 2));
+
+      const videos = operation.response?.generatedVideos;
       if (videos && videos.length > 0 && videos[0].video?.uri) {
         const project = await db.query.videoProjects.findFirst({
           where: eq(videoProjects.id, projectId),
