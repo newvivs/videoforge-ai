@@ -221,10 +221,23 @@ export class GeminiVideoGenerationService {
           })
           .where(eq(videoProjects.id, projectId));
       } else {
+        const response = operation.response as any;
+        let errorMessage = "No video generated in response";
+        
+        if (response?.raiMediaFilteredCount && response.raiMediaFilteredCount > 0) {
+          const reasons = response.raiMediaFilteredReasons;
+          errorMessage = "Your video was blocked by Gemini's content safety filter. Try rephrasing your description or using different images.";
+          if (reasons && reasons.length > 0) {
+            console.log(`[Gemini] RAI filter reasons: ${JSON.stringify(reasons)}`);
+          }
+        }
+        
+        console.log(`[Gemini] No video in response for project ${projectId}: ${errorMessage}`);
+        
         await db.update(videoProjects)
           .set({
             status: "failed",
-            errorMessage: "No video generated in response",
+            errorMessage,
             updatedAt: new Date(),
           })
           .where(eq(videoProjects.id, projectId));
