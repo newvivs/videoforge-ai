@@ -165,7 +165,9 @@ export class GeminiVideoGenerationService {
         console.log(`[Gemini] Polling... done=${operation.done}`);
       }
 
+      console.log(`[Gemini] Operation complete. Full operation keys:`, Object.keys(operation));
       console.log(`[Gemini] Operation complete. Response:`, JSON.stringify(operation.response, null, 2));
+      console.log(`[Gemini] Operation complete. Full operation:`, JSON.stringify(operation, null, 2));
 
       const videos = operation.response?.generatedVideos;
       if (videos && videos.length > 0 && videos[0].video?.uri) {
@@ -222,7 +224,7 @@ export class GeminiVideoGenerationService {
           .where(eq(videoProjects.id, projectId));
       } else {
         const response = operation.response as any;
-        let errorMessage = "No video generated in response";
+        let errorMessage = "No video generated. Gemini could not create a video from the provided images and description. Try using clearer images or a different description.";
         
         if (response?.raiMediaFilteredCount && response.raiMediaFilteredCount > 0) {
           const reasons = response.raiMediaFilteredReasons;
@@ -230,6 +232,9 @@ export class GeminiVideoGenerationService {
           if (reasons && reasons.length > 0) {
             console.log(`[Gemini] RAI filter reasons: ${JSON.stringify(reasons)}`);
           }
+        } else if (!response) {
+          errorMessage = "Gemini returned an empty response. This can happen when content is flagged by safety filters. Try different images or rephrase your description to avoid references to children or sensitive topics.";
+          console.log(`[Gemini] Empty/undefined response for project ${projectId}`);
         }
         
         console.log(`[Gemini] No video in response for project ${projectId}: ${errorMessage}`);
